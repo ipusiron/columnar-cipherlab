@@ -51,12 +51,14 @@ export function initDouble() {
 
   function markStale() {
     if (!hasResult) return;
+    copyBtn.disabled = true;
     result.classList.add('is-stale');
     setText(staleNote, 'info.stale');
     staleNote.classList.remove('hidden');
   }
 
   function clearStale() {
+    copyBtn.disabled = false;
     result.classList.remove('is-stale');
     staleNote.textContent = '';
     staleNote.classList.add('hidden');
