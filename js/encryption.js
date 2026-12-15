@@ -69,6 +69,7 @@ export function initEncryption() {
   const encReorderedGrid = $('enc-reordered-grid');
   const encCipherDisplay = $('enc-cipher-display');
   const encShareUrl = $('enc-share-url');
+  const resultButtons = [encCopyBtn, $('enc-share-problem'), $('enc-share-answer')];
   const resultSections = [encIntermediateSection, encVisualSection, encResultSection];
 
   // 直前の暗号化の結果（並べ替えとハイライトで使う）
@@ -128,12 +129,18 @@ export function initEncryption() {
   // 結果が表示されているときに入力が変わったら、結果が古いことを知らせる
   function markStale() {
     if (!current) return;
+    resultButtons.forEach(btn => { btn.disabled = true; });
+    encShareUrl.value = '';
+    encShareUrl.classList.add('hidden');
+    window.encryptionState = emptyState();
+    window.updateSyncButtonState?.();
     resultSections.forEach(s => s.classList.add('is-stale'));
     setText(encStale, 'info.stale');
     encStale.classList.remove('hidden');
   }
 
   function clearStale() {
+    resultButtons.forEach(btn => { btn.disabled = false; });
     resultSections.forEach(s => s.classList.remove('is-stale'));
     encStale.textContent = '';
     encStale.classList.add('hidden');
@@ -310,6 +317,8 @@ export function initEncryption() {
   encClear.addEventListener('click', () => {
     encPlain.value = '';
     encCipher.value = '';
+    encShareUrl.value = '';
+    encShareUrl.classList.add('hidden');
     encKeyword.value = '';
     encNumeric.value = '';
     encGridDiv.replaceChildren();

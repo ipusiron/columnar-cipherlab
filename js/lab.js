@@ -50,9 +50,9 @@ export function initLab() {
   for (let n = 2; n <= BENCH_MAX; n++) benchN.appendChild(el('option', { text: String(n), attrs: { value: String(n) } }));
   benchN.value = '5';
 
-  let worker = null;
-  let running = false;
-  let candidates = [];
+  // 実行ごとに別のオブジェクトを使い、中止した処理の通知やタイマーを区別する
+  let running = null;
+  let candidates = null;
   let benchRank = [0, 1, 2, 3, 4];
 
   const cipherText = () => (ignoreSpace.checked ? stripWhitespace(cipherInput.value) : cipherInput.value);
@@ -94,26 +94,40 @@ export function initLab() {
     return { errors, ok: errors.length === 0 };
   }
 
-  function refresh() {
+  function updateRunButton() {
     const v = validate();
     showMessages(errorBox, v.errors.filter(e => !e.quiet));
-    runBtn.disabled = running || !v.ok;
+    runBtn.disabled = Boolean(running) || !v.ok;
+  }
+
+  function refresh() {
+    updateRunButton();
     updateInfo();
     renderBench();
   }
 
-  function onCipherChanged() {
-    if (candidates.length) {
+  function onConditionsChanged() {
+    if (running) cancel();
+    if (candidates) {
       results.classList.add('is-stale');
+      resultsBody.querySelectorAll('button').forEach(btn => { btn.disabled = true; });
       setText(progress, 'info.stale');
       progress.classList.remove('hidden');
     }
-    refresh();
+    updateRunButton();
+  }
+
+  function onCipherChanged() {
+    $('lab-share-note').classList.add('hidden');
+    onConditionsChanged();
+    updateInfo();
+    renderBench();
   }
 
   [cipherInput].forEach(i => i.addEventListener('input', onCipherChanged));
   [ignoreSpace].forEach(i => i.addEventListener('change', onCipherChanged));
-  [minSel, maxSel, completeOnly].forEach(i => i.addEventListener('change', refresh));
+  [minSel, maxSel, completeOnly].forEach(i => i.addEventListener('change', onConditionsChanged));
+  crib.addEventListener('input', onConditionsChanged);
   crib.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
@@ -129,8 +143,7 @@ export function initLab() {
 
   // 2. 総当たり
   function finish(found, tried) {
-    running = false;
-    worker = null;
+    running = null;
     cancelBtn.classList.add('hidden');
     candidates = found;
     results.classList.remove('is-stale');
@@ -143,10 +156,10 @@ export function initLab() {
     setText(progress, 'lab.progress', { n, done: done + 1, total });
   }
 
-  function runOnMainThread(cipher, options) {
+  function runOnMainThread(cipher, options, task) {
     const solver = createSolver(cipher, options);
     const tick = () => {
-      if (!running) return;
+      if (running !== task) return;
       if (solver.finished()) {
         finish(solver.results(), solver.tried);
         return;
@@ -172,14 +185,17 @@ export function initLab() {
       crib: crib.value,
       limit: 10
     };
-    running = true;
+    const task = { worker: null };
+    running = task;
     runBtn.disabled = true;
     cancelBtn.classList.remove('hidden');
     progress.classList.remove('hidden');
     setText(progress, 'lab.starting');
     try {
-      worker = new Worker(new URL('./solver-worker.js', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./solver-worker.js', import.meta.url), { type: 'module' });
+      task.worker = worker;
       worker.onmessage = e => {
+        if (running !== task || !task.worker) return;
         if (e.data.type === 'progress') onProgress(e.data);
         if (e.data.type === 'done') {
           worker.terminate();
@@ -187,26 +203,28 @@ export function initLab() {
         }
       };
       worker.onerror = () => {
+        if (running !== task || !task.worker) return;
         worker.terminate();
-        worker = null;
-        runOnMainThread(cipher, options);
+        task.worker = null;
+        runOnMainThread(cipher, options, task);
       };
       worker.postMessage({ cipher, options });
     } catch (e) {
-      worker = null;
-      runOnMainThread(cipher, options);
+      task.worker?.terminate();
+      task.worker = null;
+      runOnMainThread(cipher, options, task);
     }
   }
 
   runBtn.addEventListener('click', run);
-  cancelBtn.addEventListener('click', () => {
-    if (worker) worker.terminate();
-    worker = null;
-    running = false;
+  function cancel() {
+    running?.worker?.terminate();
+    running = null;
     cancelBtn.classList.add('hidden');
     setText(progress, 'lab.cancelled');
-    refresh();
-  });
+    updateRunButton();
+  }
+  cancelBtn.addEventListener('click', cancel);
 
   function renderResults() {
     resultsBody.replaceChildren(...candidates.map((cand, i) => {
@@ -319,7 +337,7 @@ export function initLab() {
   function sendToDecrypt(rank, cipher) {
     const set = (id, prop, value) => { $(id)[prop] = value; };
     set('dec-cipher', 'value', cipher);
-    set('dec-ignore-space', 'checked', true);
+    set('dec-ignore-space', 'checked', ignoreSpace.checked);
     set('dec-use-key', 'checked', true);
     document.querySelector('input[name="dec-keytype"][value="numeric"]').checked = true;
     set('dec-numeric', 'value', rank.map(r => r + 1).join(' '));
@@ -340,7 +358,7 @@ export function initLab() {
 export function loadLabCipher(cipher, complete) {
   const input = document.getElementById('lab-cipher');
   input.value = cipher;
-  document.getElementById('lab-ignore-space').checked = true;
+  document.getElementById('lab-ignore-space').checked = !/\s/u.test(cipher);
   document.getElementById('lab-complete-only').checked = Boolean(complete);
   input.dispatchEvent(new Event('input'));
 }

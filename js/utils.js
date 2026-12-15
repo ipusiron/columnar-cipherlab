@@ -110,14 +110,19 @@ export function showToast(message, type = 'info') {
   }, 2000);
 }
 
-// クリップボードへコピー。使えない環境では欄を選択して知らせる
+// 待っている間に別の結果に変わったり、次のコピーが始まったりしたら通知・選択をしない
+let copyRequest = 0;
 export function copyToClipboard(text, button, source) {
+  const request = ++copyRequest;
+  const current = () => request === copyRequest && !button.disabled && (!source || source.value === text) && button.getClientRects().length > 0;
   const fail = () => {
+    if (!current()) return;
     if (source) source.select();
     showToast(t('toast.copyFailed'), 'error');
   };
   if (!navigator.clipboard || !window.isSecureContext) { fail(); return; }
   navigator.clipboard.writeText(text).then(() => {
+    if (!current()) return;
     const originalText = button.textContent;
     button.classList.add('copied');
     button.textContent = '✓';

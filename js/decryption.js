@@ -98,12 +98,14 @@ export function initDecryption() {
 
   function markStale() {
     if (!hasResult) return;
+    decCopyBtn.disabled = true;
     resultSections.forEach(s => s.classList.add('is-stale'));
     setText(decStale, 'info.stale');
     decStale.classList.remove('hidden');
   }
 
   function clearStale() {
+    decCopyBtn.disabled = false;
     resultSections.forEach(s => s.classList.remove('is-stale'));
     decStale.textContent = '';
     decStale.classList.add('hidden');
@@ -125,7 +127,11 @@ export function initDecryption() {
   updateSyncButtonState();
   document.addEventListener('langchange', updateSyncButtonState);
 
-  const onChanged = () => { refreshForm(); markStale(); };
+  const onChanged = () => {
+    $('dec-share-note').classList.add('hidden');
+    refreshForm();
+    markStale();
+  };
   [decUseKey, decComplete, decAutoStrip, decIgnoreSpace, decMyszkowski, ...decKeyTypeInputs].forEach(i => i.addEventListener('change', onChanged));
   [decCipher, decKeyword, decNumeric, decPadChar, decColNum].forEach(i => i.addEventListener('input', onChanged));
 
@@ -180,6 +186,7 @@ export function initDecryption() {
 
   // クリア
   decClear.addEventListener('click', () => {
+    $('dec-share-note').classList.add('hidden');
     decCipher.value = '';
     decPlain.value = '';
     decKeyword.value = '';
